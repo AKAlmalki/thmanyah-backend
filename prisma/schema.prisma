@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProgramType {
+  PODCAST
+  DOCUMENTARY
+}
+
+enum EpisodeStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Program {
+  id          String      @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  type        ProgramType
+  coverImage  String?
+  metadata    Json?       @db.JsonB
+  version     Int         @default(1)
+  createdAt   DateTime    @default(now())
+  deletedAt   DateTime?
+
+  episodes    Episode[]
+
+  @@index([createdAt])
+  @@index([deletedAt])
+}
+
+model Episode {
+  id          String       @id @default(uuid()) @db.Uuid
+  programId   String       @db.Uuid
+  title       String
+  description String?
+  duration    Int
+  publishDate DateTime?
+  videoUrl    String?
+  status      EpisodeStatus @default(DRAFT)
+  version     Int          @default(1)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  deletedAt   DateTime?
+
+  program     Program      @relation(fields: [programId], references: [id])
+
+  @@index([programId])
+  @@index([publishDate])
+  @@index([deletedAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  entityType String
+  entityId   String
+  action     String
+  actorId    String?
+  previous   Json?
+  next       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}

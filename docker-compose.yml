@@ -1,0 +1,31 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: thmanyah-postgres
+    environment:
+      POSTGRES_DB: thmanyah
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      # Use 5433 to avoid conflicting with any local Postgres on 5432
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d thmanyah"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    container_name: thmanyah-dynamodb-local
+    ports:
+      - "8000:8000"
+    command: "-jar DynamoDBLocal.jar -sharedDb"
+
+  redis:
+    image: redis:7-alpine
+    container_name: thmanyah-redis
+    ports:
+      - "6379:6379"
