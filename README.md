@@ -1,29 +1,10 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+## Thmanyah Backend (Assignment)
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Backend service implementing a **(Modular-Monolithic)** architecture with a “CQRS-lite” split:
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
-
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- **CMS (write side)**: Postgres (Prisma) with write integrity, soft deletes, optimistic locking, and audit logs.
+- **Discovery (read side)**: DynamoDB (local for development) with denormalized “flattened” read models for fast reads.
+- **Sync**: in-process events (EventEmitter) that bridge CMS writes to Discovery updates.
 
 ## Requirements
 
@@ -33,6 +14,11 @@
 ## HTTP platform
 
 This project runs NestJS on **Fastify** (via `@nestjs/platform-fastify`).
+
+## Swagger (API documentation)
+
+- **Swagger UI**: `http://localhost:3000/docs`
+- **OpenAPI JSON**: `http://localhost:3000/docs-json`
 
 ## API
 
@@ -70,13 +56,19 @@ This project runs NestJS on **Fastify** (via `@nestjs/platform-fastify`).
 Start dependencies:
 
 ```bash
-docker compose up -d
+docker-compose up -d
 ```
 
 Copy env file:
 
 ```bash
 cp .env.example .env
+```
+
+Install dependencies:
+
+```bash
+npm install
 ```
 
 Run DB migrations (creates tables in Postgres):
@@ -166,12 +158,6 @@ curl -s -X DELETE "http://localhost:3000/cms/episodes/<episodeId>?version=1" \
 curl -s "http://localhost:3000/discovery/programs/<programId>/episodes?limit=50"
 ```
 
-## Project setup
-
-```bash
-$ npm install
-```
-
 ## Compile and run the project
 
 ```bash
@@ -198,42 +184,42 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
-## Deployment
+## Architecture notes
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+### Key concepts
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+- **Soft delete**: rows are not removed; we set `deletedAt`.
+- **Optimistic locking**: `version` is incremented on each write to prevent lost updates.
+- **Audit logs**: CMS writes create rows in `audit_logs` capturing before/after snapshots and actor.
+- **Discovery denormalization**: DynamoDB stores a flattened item with `PK=programId` and `SK=episodeId`.
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+### Known challenges & how we handle them
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+- **Keeping Postgres and DynamoDB consistent**
+  - We use a CQRS-lite event: when an episode is published (or updated while published), we emit `cms.episode.published` and update Discovery asynchronously.
+  - The listener is designed to be idempotent (uses `PutItem`).
 
-## Resources
+- **Local development friction**
+  - DynamoDB table creation is handled via `npm run dynamodb:create-table` (no AWS CLI required).
+  - Postgres is mapped to `localhost:5433` to avoid clashing with any local Postgres on `5432`.
 
-Check out a few resources that may come in handy when working with NestJS:
+## Future improvements
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+- **Outbox + durable queue**: replace in-process events with an Outbox table + SQS/Kafka to ensure durability and retries.
+- **Caching layer**: add Redis caching (read-aside) for Discovery endpoints.
+- **Security**: add authentication, RBAC for CMS, and rate limiting (`@nestjs/throttler` with Redis).
+- **Observability**: structured logs, metrics (Prometheus), tracing (OpenTelemetry), error reporting (Sentry).
 
-## Support
+## Future: importing CMS data from multiple sources
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+To support importing Programs/Episodes from multiple sources (RSS feeds, legacy DB exports, partner APIs, CSV/JSON uploads):
 
-## Stay in touch
+- **Ingestion connectors**: each source gets its own “connector” module implementing a common interface
+  - `fetch()` → `normalize()` → `validate()` → `upsert()`
+- **Staging model**: store raw payloads + parsing results in an `import_jobs` / `import_items` tables (with status + error details)
+  - Helps auditing, retries, and “exactly once” semantics per source record (idempotency keys)
+- **Mapping layer**: source-specific field mapping into canonical CMS DTOs (with versioning for mapping rules)
+- **Async execution**: run imports in background (initially internal worker; later SQS/BullMQ)
+  - Large imports won’t block the API and can be rate-limited per source
+- **Reconciliation**: periodic “sync checks” to detect drift (e.g., updated titles, removed episodes) and apply soft deletes safely
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
